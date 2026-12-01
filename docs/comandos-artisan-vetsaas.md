@@ -31,13 +31,16 @@ php artisan cache:forget openwa:rate-limited
 php artisan cache:forget openwa:rate-limited-until
 ```
 
-### Muchas clínicas (~15 tenants) + OpenWA v5
+### Muchas clínicas (~15 tenants) + `openwa-legacy-cpu` (Baileys)
 
-- **VetSaaS** reconecta **de a una** (`ReconnectOpenWaSessionJob` + `OPENWA_RECONNECT_STAGGER_SECONDS`, por defecto 50s) y un **mutex global** (`OPENWA_START_GATE_TTL_SECONDS`) para que no haya dos `POST /start` a la vez (causa habitual de 504/429).
-- **No uses** `vetsaas:whatsapp-wake-authenticated` en bucle; preferí `vetsaas:whatsapp-sync-sessions` o el botón en Plataforma → Operaciones.
-- **Gateway:** la línea activa de OpenWA es **v5.x** (`@open-wa/wa-automate` en npm). Planificar upgrade en staging (4→5 no es drop-in). En VPS: más RAM, un Chromium por sesión viva, healthcheck del contenedor `openwa-api`.
+- **Gateway VPS:** imagen tipo `openwa-legacy-cpu:0.23.3` (sin Chromium; un motor Node/Baileys por sesión).
+- **VetSaaS** reconecta **de a una** (`OPENWA_SYNC_MAX_RECONNECTS=1` por corrida de cron, cola serial + `OPENWA_RECONNECT_STAGGER_SECONDS=50`) y **mutex** (`OPENWA_START_GATE_TTL_SECONDS`) = un solo `POST /start` a la vez.
+- **Refresco de estados:** `OPENWA_SYNC_REFRESH_MODE=per_session` (default) evita `GET /api/sessions` masivo que congela legacy-cpu; usa GET por id con pausa `OPENWA_SYNC_PAUSE_MS=700`.
+- **Backoff:** `OPENWA_RECONNECT_BACKOFF_MINUTES=20` — no reintentar la misma sesión en bucle.
+- **No uses** `vetsaas:whatsapp-wake-authenticated` en bucle; preferí Plataforma → Operaciones o `vetsaas:whatsapp-sync-sessions`.
+- Si el contenedor va unhealthy: `docker restart openwa-api` fuera de hora pico; luego sync desde Operaciones (no 15 clínicas pulsando Conectar a la vez).
 
-Variables sugeridas en `.env` del Laravel (ver `.env.example`): `OPENWA_RECONNECT_STAGGER_SECONDS=50`, `OPENWA_LIST_SESSIONS_CACHE_SECONDS=45`, `OPENWA_RATE_LIMIT_COOLDOWN=240`.
+Variables en `.env` Laravel: ver `.env.example` (bloque OpenWA).
 
 ## Reglas de seguridad (production)
 

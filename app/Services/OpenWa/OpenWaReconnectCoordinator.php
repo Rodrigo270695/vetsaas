@@ -9,6 +9,7 @@ use App\Models\PlatformWhatsAppSession;
 use App\Models\Tenant;
 use App\Models\TenantWhatsAppSession;
 use App\Services\Subscriptions\TenantSubscriptionAccess;
+use App\Support\OpenWa\OpenWaReconnectBackoff;
 use App\Support\OpenWa\OpenWaReconnectPolicy;
 use App\Support\OpenWa\OpenWaSessionStatusClock;
 use Illuminate\Support\Carbon;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Refresca estados desde GET /api/sessions (un solo listado) y encola
+ * Refresca estados (por sesión o listado) y encola
  * reconexiones seriales. Nunca dispara start masivo.
  *
  * @phpstan-type QueueItem array{kind: 'platform'|'tenant', id: string}
@@ -35,10 +36,25 @@ final class OpenWaReconnectCoordinator
      */
     public function syncAndEnqueue(): array
     {
-        $this->client->forgetSessionListCache();
-        $refreshed = $this->refreshAllFromList();
+        if (! $this->client->ping()) {
+            Log::warning('OpenWA ping failed; sync skipped to avoid aggravating legacy gateway');
+
+            return [
+                'refreshed' => 0,
+                'queued' => 0,
+                'skipped_live' => 0,
+                'chain_already_running' => false,
+            ];
+        }
+
+        $refreshed = $this->refreshAllRemoteStatuses();
         $queue = $this->pendingQueue();
         $skippedLive = max(0, $refreshed - count($queue));
+
+        $maxReconnects = max(1, (int) config('openwa.sync_max_reconnects_per_run', 1));
+        if (count($queue) > $maxReconnects) {
+            $queue = array_slice($queue, 0, $maxReconnects);
+        }
 
         if ($queue === []) {
             return [
@@ -90,6 +106,19 @@ final class OpenWaReconnectCoordinator
         }
 
         Cache::put(self::CHAIN_CACHE_KEY, $payload, now()->addHours(2));
+    }
+
+    public function refreshAllRemoteStatuses(): int
+    {
+        $mode = strtolower(trim((string) config('openwa.sync_refresh_mode', 'per_session')));
+
+        if ($mode === 'list') {
+            $this->client->forgetSessionListCache();
+
+            return $this->refreshAllFromList();
+        }
+
+        return $this->refreshAllFromPerSessionGet();
     }
 
     public function refreshAllFromList(): int
@@ -152,6 +181,63 @@ final class OpenWaReconnectCoordinator
     }
 
     /**
+     * GET /api/sessions/{id} por sesión registrada (menos bloqueo que listar todo en legacy-cpu).
+     */
+    public function refreshAllFromPerSessionGet(): int
+    {
+        $updated = 0;
+        $pauseMs = max(0, (int) config('openwa.sync_pause_ms', 700));
+
+        $tenants = TenantWhatsAppSession::query()->get();
+        foreach ($tenants as $session) {
+            $id = trim((string) $session->openwa_session_id);
+            if ($id === '') {
+                continue;
+            }
+            try {
+                $remote = $this->client->tryGetSession($id);
+            } catch (OpenWaRateLimitedException $e) {
+                Log::warning('OpenWA per-session refresh hit 429', ['error' => $e->getMessage()]);
+
+                break;
+            }
+            if ($remote === null) {
+                continue;
+            }
+            $this->applyRemote($session, $remote);
+            $updated++;
+            if ($pauseMs > 0) {
+                usleep($pauseMs * 1000);
+            }
+        }
+
+        $platforms = PlatformWhatsAppSession::query()->get();
+        foreach ($platforms as $session) {
+            $id = trim((string) $session->openwa_session_id);
+            if ($id === '') {
+                continue;
+            }
+            try {
+                $remote = $this->client->tryGetSession($id);
+            } catch (OpenWaRateLimitedException $e) {
+                Log::warning('OpenWA per-session refresh hit 429 (platform)', ['error' => $e->getMessage()]);
+
+                break;
+            }
+            if ($remote === null) {
+                continue;
+            }
+            $this->applyRemote($session, $remote);
+            $updated++;
+            if ($pauseMs > 0) {
+                usleep($pauseMs * 1000);
+            }
+        }
+
+        return $updated;
+    }
+
+    /**
      * @return list<QueueItem>
      */
     public function pendingQueue(): array
@@ -164,19 +250,23 @@ final class OpenWaReconnectCoordinator
             ->orderByDesc('updated_at')
             ->first();
 
-        if (
-            $platform instanceof PlatformWhatsAppSession
-            && OpenWaReconnectPolicy::shouldEnqueueAutoReconnect(
-                (string) $platform->status,
-                (bool) $platform->auto_reconnect,
-                filled($platform->phone),
-                trim((string) $platform->openwa_session_id) !== '',
-                OpenWaSessionStatusClock::touchedAt($platform, (string) $platform->status)
-                    ?? $platform->status_changed_at
-                    ?? $platform->created_at,
-            )
-        ) {
-            $queue[] = ['kind' => 'platform', 'id' => (string) $platform->id];
+        if ($platform instanceof PlatformWhatsAppSession) {
+            $platformSessionId = trim((string) $platform->openwa_session_id);
+            if (
+                $platformSessionId !== ''
+                && ! OpenWaReconnectBackoff::isCoolingDown($platformSessionId)
+                && OpenWaReconnectPolicy::shouldEnqueueAutoReconnect(
+                    (string) $platform->status,
+                    (bool) $platform->auto_reconnect,
+                    filled($platform->phone),
+                    true,
+                    OpenWaSessionStatusClock::touchedAt($platform, (string) $platform->status)
+                        ?? $platform->status_changed_at
+                        ?? $platform->created_at,
+                )
+            ) {
+                $queue[] = ['kind' => 'platform', 'id' => (string) $platform->id];
+            }
         }
 
         $tenants = Tenant::query()
@@ -193,11 +283,16 @@ final class OpenWaReconnectCoordinator
                     return false;
                 }
 
+                $sessionId = trim((string) $session->openwa_session_id);
+                if ($sessionId === '' || OpenWaReconnectBackoff::isCoolingDown($sessionId)) {
+                    return false;
+                }
+
                 return OpenWaReconnectPolicy::shouldEnqueueAutoReconnect(
                     (string) $session->status,
                     (bool) $session->auto_reconnect,
                     filled($session->phone),
-                    trim((string) $session->openwa_session_id) !== '',
+                    true,
                     OpenWaSessionStatusClock::touchedAt($session, (string) $session->status)
                         ?? $session->status_changed_at
                         ?? $session->created_at,

@@ -64,9 +64,14 @@ class WhatsAppSyncSessionsCommand extends Command
             ));
         }
 
+        $cap = max(1, (int) config('openwa.sync_max_reconnects_per_run', 1));
+        $mode = (string) config('openwa.sync_refresh_mode', 'per_session');
+
         $this->info(sprintf(
-            'Estados refrescados: %d. Caídas encoladas (1 a 1): %d.',
+            'Estados refrescados: %d (%s). Caídas encoladas (máx %d por corrida, luego 1 a 1): %d.',
             $result['refreshed'],
+            $mode,
+            $cap,
             $result['queued'],
         ));
 

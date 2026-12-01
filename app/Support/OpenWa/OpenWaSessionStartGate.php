@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Un solo POST /start (motor Chromium) a la vez en todo el VPS.
- * Con ~15 tenants, arranques en paralelo saturan OpenWA → 504/429 y caídas en cadena.
+ * Con ~15 tenants (openwa-legacy-cpu / Baileys), arranques en paralelo saturan la API → 504/429.
  */
 final class OpenWaSessionStartGate
 {

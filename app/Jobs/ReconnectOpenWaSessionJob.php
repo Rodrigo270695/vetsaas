@@ -12,6 +12,7 @@ use App\Services\OpenWa\OpenWaReconnectCoordinator;
 use App\Services\OpenWa\PlatformWhatsAppSessionSync;
 use App\Services\OpenWa\TenantWhatsAppSessionSync;
 use App\Services\Subscriptions\TenantSubscriptionAccess;
+use App\Support\OpenWa\OpenWaReconnectBackoff;
 use App\Support\OpenWa\OpenWaReconnectPolicy;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -20,7 +21,7 @@ use Throwable;
 
 /**
  * Un start OpenWA por job. El siguiente se encola con delay para no
- * levantar Chromium en paralelo.
+ * levantar motores Baileys en paralelo (openwa-legacy-cpu).
  *
  * @phpstan-type QueueItem array{kind: 'platform'|'tenant', id: string}
  */
@@ -108,6 +109,10 @@ final class ReconnectOpenWaSessionJob implements ShouldQueue
                 return;
             }
             $platformSync->ensure(wakeForLink: false);
+            $sid = trim((string) $session->openwa_session_id);
+            if ($sid !== '') {
+                OpenWaReconnectBackoff::mark($sid);
+            }
 
             return;
         }
@@ -143,7 +148,13 @@ final class ReconnectOpenWaSessionJob implements ShouldQueue
             return;
         }
 
-        $tenantSync->ensureForTenant($tenant, wakeForLink: false);
+        $session = $tenantSync->ensureForTenant($tenant, wakeForLink: false);
+        if ($session instanceof TenantWhatsAppSession) {
+            $sid = trim((string) $session->openwa_session_id);
+            if ($sid !== '') {
+                OpenWaReconnectBackoff::mark($sid);
+            }
+        }
     }
 
     private function requeueSame(OpenWaReconnectCoordinator $coordinator, OpenWaClient $client): void
