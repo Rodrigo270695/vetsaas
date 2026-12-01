@@ -19,6 +19,17 @@ php artisan list
 php artisan list vetsaas
 php artisan list salesbot
 ```
+## comandos openwa
+```bash
+php artisan openwa:sync-sessions
+php artisan openwa:sync-sessions --dry-run
+php artisan openwa:sync-sessions --limit=10
+php artisan openwa:sync-sessions --limit=10 --dry-run
+php artisan openwa:sync-sessions --limit=10 --dry-run --report
+php artisan openwa:sync-sessions --limit=10 --dry-run --report --force
+php artisan cache:forget openwa:rate-limited
+php artisan cache:forget openwa:rate-limited-until
+```
 
 ## Reglas de seguridad (production)
 

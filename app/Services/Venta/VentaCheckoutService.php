@@ -23,10 +23,12 @@ use App\Services\Fel\FelEmisionVentaService;
 use App\Services\Inventario\InventarioLoteService;
 use App\Support\Fel\ApisunatCredentialResolver;
 use App\Support\PlanCapabilities;
+use App\Support\Venta\AdelantoGroomingEnLineas;
 use App\Support\Venta\DescuentoManualLinea;
 use App\Support\Venta\RecargoTarjeta;
 use App\Support\Venta\VentaPagosResolver;
 use App\Support\Venta\VentaTotales;
+use Illuminate\Support\Collection;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -650,7 +652,20 @@ final class VentaCheckoutService
 
             if ($groomingTurnoLocked !== null && $groomingTurnoLocked->tieneAdelanto()) {
                 $adelanto = (float) (string) $groomingTurnoLocked->adelanto_monto;
-                $validated['lineas'] = $this->inyectarDescuentoAdelanto($validated['lineas'], $adelanto);
+                $cargoLineasById = $this->cargoLineasParaAdelanto($validated['lineas']);
+                $yaEnLineas = AdelantoGroomingEnLineas::montoReflejado(
+                    $validated['lineas'],
+                    $adelanto,
+                    $igvPct,
+                    $cargoLineasById,
+                );
+                $adelantoFaltante = round(max(0.0, $adelanto - $yaEnLineas), 2);
+                if ($adelantoFaltante >= 0.01) {
+                    $validated['lineas'] = $this->inyectarDescuentoAdelanto(
+                        $validated['lineas'],
+                        $adelantoFaltante,
+                    );
+                }
             }
 
             $manualResult = DescuentoManualLinea::apply(
@@ -1042,6 +1057,31 @@ final class VentaCheckoutService
     private function resolverCargoVinculado(array $validated): ?array
     {
         return $this->resolverCargosVinculados($validated)[0] ?? null;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lineas
+     * @return Collection<string, ConsultaCargoLinea>
+     */
+    private function cargoLineasParaAdelanto(array $lineas): Collection
+    {
+        $ids = [];
+        foreach ($lineas as $row) {
+            $id = $row['consulta_cargo_linea_id'] ?? null;
+            if (is_string($id) && $id !== '') {
+                $ids[$id] = true;
+            }
+        }
+
+        if ($ids === []) {
+            return new Collection;
+        }
+
+        return ConsultaCargoLinea::query()
+            ->with(['cargo.lineas'])
+            ->whereIn('id', array_keys($ids))
+            ->get()
+            ->keyBy('id');
     }
 
     /**
