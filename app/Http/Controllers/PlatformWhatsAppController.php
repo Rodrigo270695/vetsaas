@@ -76,7 +76,7 @@ class PlatformWhatsAppController extends Controller
 
                 // Solo despertar si está caída. NO reiniciar en initializing/authenticating.
                 if (in_array($status, ['created', 'disconnected', 'failed'], true)) {
-                    $client->tryStartIfDown($session->openwa_session_id, $status);
+                    $client->tryStartIfDown($session->openwa_session_id, $status, true);
                 }
             } catch (\Throwable) {
                 // Continúa e intenta obtener QR o refrescar estado.

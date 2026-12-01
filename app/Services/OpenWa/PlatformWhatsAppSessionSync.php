@@ -101,7 +101,7 @@ final class PlatformWhatsAppSessionSync
         );
 
         if ($shouldStart) {
-            $reconnect = $this->client->tryStartIfDown($sessionId, $status);
+            $reconnect = $this->client->tryStartIfDown($sessionId, $status, $wakeForLink);
             if ($reconnect['remote'] !== null) {
                 $remote = $reconnect['remote'];
                 $status = (string) ($remote['status'] ?? $status);

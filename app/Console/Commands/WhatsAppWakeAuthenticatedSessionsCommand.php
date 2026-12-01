@@ -20,6 +20,8 @@ class WhatsAppWakeAuthenticatedSessionsCommand extends Command
 
     protected $description = 'Despierta sesiones WhatsApp con teléfono (auth guardada) en todos los tenants + plataforma';
 
+    /** @deprecated Preferir {@see WhatsAppSyncSessionsCommand} (un start cada OPENWA_RECONNECT_STAGGER_SECONDS). */
+
     public function handle(OpenWaClient $client): int
     {
         if (! $client->isConfigured()) {
@@ -38,8 +40,11 @@ class WhatsAppWakeAuthenticatedSessionsCommand extends Command
         }
 
         $dry = (bool) $this->option('dry-run');
+        $stagger = max(5, (int) config('openwa.reconnect_stagger_seconds', 50));
         $started = 0;
         $skipped = 0;
+
+        $this->warn('Este comando arranca motores en serie; con muchas clínicas usa vetsaas:whatsapp-sync-sessions.');
 
         $tenants = TenantWhatsAppSession::query()
             ->with(['tenant.subscriptions.plan'])
@@ -95,6 +100,7 @@ class WhatsAppWakeAuthenticatedSessionsCommand extends Command
                 ])->save();
                 $started++;
                 $this->info('    → start OK ('.$session->fresh()?->status.')');
+                sleep($stagger);
             } catch (\Throwable $e) {
                 $session->forceFill([
                     'last_error' => $e->getMessage(),
@@ -158,6 +164,7 @@ class WhatsAppWakeAuthenticatedSessionsCommand extends Command
                 ])->save();
                 $started++;
                 $this->info('    → start OK ('.$session->fresh()?->status.')');
+                sleep($stagger);
             } catch (\Throwable $e) {
                 $session->forceFill([
                     'last_error' => $e->getMessage(),

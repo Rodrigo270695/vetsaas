@@ -7,10 +7,12 @@ namespace App\Support\OpenWa;
 use App\Models\Tenant;
 use App\Models\TenantWhatsAppSession;
 use App\Services\OpenWa\OpenWaClient;
+
 final class TenantWhatsAppPresenter
 {
     public function __construct(
         private readonly OpenWaClient $client,
+        private readonly OpenWaSessionStartGate $startGate,
     ) {}
 
     /**
@@ -47,6 +49,7 @@ final class TenantWhatsAppPresenter
             'rate_limit_retry_after_seconds' => $this->client->isRateLimited()
                 ? $this->client->rateLimitRetryAfterSeconds()
                 : null,
+            'start_gate_busy' => $this->startGate->busy(),
             'session' => $session === null ? null : [
                 'id' => $session->id,
                 'openwa_session_id' => $session->openwa_session_id,

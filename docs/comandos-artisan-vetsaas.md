@@ -31,6 +31,14 @@ php artisan cache:forget openwa:rate-limited
 php artisan cache:forget openwa:rate-limited-until
 ```
 
+### Muchas clínicas (~15 tenants) + OpenWA v5
+
+- **VetSaaS** reconecta **de a una** (`ReconnectOpenWaSessionJob` + `OPENWA_RECONNECT_STAGGER_SECONDS`, por defecto 50s) y un **mutex global** (`OPENWA_START_GATE_TTL_SECONDS`) para que no haya dos `POST /start` a la vez (causa habitual de 504/429).
+- **No uses** `vetsaas:whatsapp-wake-authenticated` en bucle; preferí `vetsaas:whatsapp-sync-sessions` o el botón en Plataforma → Operaciones.
+- **Gateway:** la línea activa de OpenWA es **v5.x** (`@open-wa/wa-automate` en npm). Planificar upgrade en staging (4→5 no es drop-in). En VPS: más RAM, un Chromium por sesión viva, healthcheck del contenedor `openwa-api`.
+
+Variables sugeridas en `.env` del Laravel (ver `.env.example`): `OPENWA_RECONNECT_STAGGER_SECONDS=50`, `OPENWA_LIST_SESSIONS_CACHE_SECONDS=45`, `OPENWA_RATE_LIMIT_COOLDOWN=240`.
+
 ## Reglas de seguridad (production)
 
 | Nunca | Usar en su lugar |
@@ -293,7 +301,7 @@ Crea / sincroniza sesiones OpenWA por tenant (`slug` = nombre de sesión) y de p
 php artisan vetsaas:whatsapp-sync-sessions
 ```
 
-**Scheduler:** **cada 5 minutos**.
+**Scheduler:** **cada 10 minutos** (menos presión sobre `GET /api/sessions` con muchas clínicas).
 
 ---
 
@@ -587,7 +595,7 @@ Definido en `bootstrap/app.php`:
 | 15:00 | `vetsaas:reactivate-cold-leads --limit=10 --delay=15` |
 | Cada 15 min | `vetsaas:reminders-scan` |
 | Cada 5 min | `vetsaas:notifications-dispatch` |
-| Cada 5 min | `vetsaas:whatsapp-sync-sessions` |
+| Cada 10 min | `vetsaas:whatsapp-sync-sessions` |
 
 Cron del VPS:
 

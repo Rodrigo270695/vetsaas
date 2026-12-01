@@ -9,6 +9,7 @@ use App\Services\Notifications\WhatsAppNotificationDispatcher;
 use App\Services\OpenWa\OpenWaClient;
 use App\Services\OpenWa\OpenWaRateLimitedException;
 use App\Services\OpenWa\TenantWhatsAppSessionSync;
+use App\Support\OpenWa\OpenWaSessionStartGate;
 use App\Support\OpenWa\TenantWhatsAppPresenter;
 use App\Support\WhatsApp\WhatsAppChatId;
 use App\Tenancy\TenantManager;
@@ -96,6 +97,18 @@ class TenantWhatsAppController extends Controller
             || in_array((string) $session->status, ['created', 'disconnected', 'failed', ''], true);
 
         if ($needsEngine) {
+            if (app(OpenWaSessionStartGate::class)->busy()) {
+                return response()->json([
+                    'ready' => false,
+                    'status' => $session?->status,
+                    'qr_code' => null,
+                    'session_id' => $session?->openwa_session_id,
+                    'retry_after' => 90,
+                    'start_gate_busy' => true,
+                    'message' => 'Otra clínica está iniciando WhatsApp en este momento. Espera 1–2 minutos sin pulsar Conectar otra vez.',
+                ]);
+            }
+
             try {
                 $session = $sync->ensureForTenant($tenant, wakeForLink: true) ?? $session;
             } catch (OpenWaRateLimitedException) {

@@ -27,6 +27,7 @@ export type WhatsAppProps = {
     configured: boolean;
     rate_limited?: boolean;
     rate_limit_retry_after_seconds?: number | null;
+    start_gate_busy?: boolean;
     session: WhatsAppSessionProps | null;
 };
 
@@ -84,6 +85,7 @@ export function WhatsAppConnectCard({
     useEffect(() => () => stopPoll(), [stopPoll]);
 
     const serverRateLimited = whatsapp.rate_limited === true;
+    const startGateBusy = whatsapp.start_gate_busy === true;
     const rateLimitSeconds = whatsapp.rate_limit_retry_after_seconds ?? 240;
 
     useEffect(() => {
@@ -282,6 +284,12 @@ export function WhatsAppConnectCard({
                     </p>
                 ) : null}
 
+                {!isReady && !serverRateLimited && startGateBusy ? (
+                    <p className="text-sm text-amber-800 dark:text-amber-300">
+                        {t('whatsapp.start_gate_busy')}
+                    </p>
+                ) : null}
+
                 {!isReady && !serverRateLimited && session?.last_error ? (
                     <p className="text-sm text-destructive">{session.last_error}</p>
                 ) : null}
@@ -321,7 +329,7 @@ export function WhatsAppConnectCard({
                                 type="button"
                                 size="sm"
                                 onClick={handleConnect}
-                                disabled={syncing || loadingQr || serverRateLimited}
+                                disabled={syncing || loadingQr || serverRateLimited || startGateBusy}
                             >
                                 {syncing || loadingQr ? (
                                     <Loader2 className="mr-2 size-4 animate-spin" />

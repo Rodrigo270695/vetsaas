@@ -109,7 +109,7 @@ final class TenantWhatsAppSessionSync
         );
 
         if ($shouldStart) {
-            $reconnect = $this->client->tryStartIfDown($sessionId, $status);
+            $reconnect = $this->client->tryStartIfDown($sessionId, $status, $wakeForLink);
             if ($reconnect['remote'] !== null) {
                 $remote = $reconnect['remote'];
                 $status = (string) ($remote['status'] ?? $status);
@@ -191,47 +191,10 @@ final class TenantWhatsAppSessionSync
             return $session;
         }
 
-        $wantsReconnect = (bool) ($session->auto_reconnect ?? true);
-        $sessionId = trim((string) $session->openwa_session_id);
-        $hadPhone = filled($session->phone);
-        $status = (string) $session->status;
+        // No lanzar start desde el envío: compite con otras clínicas y tumba OpenWA (504).
+        // El cron `vetsaas:whatsapp-sync-sessions` reconecta de a una.
 
-        if (
-            $sessionId !== ''
-            && OpenWaReconnectPolicy::shouldStartEngine(
-                $status,
-                $wantsReconnect,
-                false,
-                $hadPhone,
-                OpenWaSessionStatusClock::touchedAt($session, $status)
-                    ?? $session->status_changed_at
-                    ?? $session->created_at,
-            )
-        ) {
-            $this->client->tryStartIfDown(
-                $sessionId,
-                OpenWaReconnectPolicy::normalizeStatus(
-                    $status,
-                    $session->last_synced_at ?? $session->updated_at,
-                ),
-            );
-        }
-
-        try {
-            $session = $this->refresh($session);
-        } catch (\Throwable) {
-            if ($wantsReconnect) {
-                $session = $this->ensureForTenant($tenant) ?? $session;
-            }
-        }
-
-        if (! $session->isReady() && $wantsReconnect) {
-            $session = $this->ensureForTenant($tenant) ?? $session;
-        }
-
-        return $session instanceof TenantWhatsAppSession && $session->isReady()
-            ? $session
-            : null;
+        return $session->isReady() ? $session : null;
     }
 
     /**

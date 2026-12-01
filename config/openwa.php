@@ -56,9 +56,17 @@ return [
     | Un GET /api/sessions por corrida (cache corto). Los start van en cola
     | serial: nunca se reconecta una sesión already live, ni N Chromium a la vez.
     */
-    'list_sessions_cache_seconds' => (int) env('OPENWA_LIST_SESSIONS_CACHE_SECONDS', 25),
+    'list_sessions_cache_seconds' => (int) env('OPENWA_LIST_SESSIONS_CACHE_SECONDS', 45),
 
-    'reconnect_stagger_seconds' => (int) env('OPENWA_RECONNECT_STAGGER_SECONDS', 35),
+    /*
+    | Segundos entre starts en la cola serial (~15 clínicas → 50s ≈ uno cada minuto).
+    */
+    'reconnect_stagger_seconds' => (int) env('OPENWA_RECONNECT_STAGGER_SECONDS', 50),
+
+    /*
+    | Mutex global: solo un POST /start a la vez (evita 504 con N Chromium).
+    */
+    'start_gate_ttl_seconds' => (int) env('OPENWA_START_GATE_TTL_SECONDS', 180),
 
     'rate_limit_cooldown_seconds' => (int) env('OPENWA_RATE_LIMIT_COOLDOWN', 240),
 

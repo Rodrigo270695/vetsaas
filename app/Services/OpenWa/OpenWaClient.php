@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\OpenWa;
 
+use App\Support\OpenWa\OpenWaSessionStartGate;
 use App\Support\OpenWa\OpenWaWebhookEvents;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -430,46 +431,62 @@ final class OpenWaClient
      *
      * @return array{attempted: bool, remote: ?array<string, mixed>, error: ?string}
      */
-    public function tryStartIfDown(string $sessionId, string $status): array
+    public function tryStartIfDown(string $sessionId, string $status, bool $waitForStartSlot = false): array
     {
         // created = sesión nueva sin motor; sin start no hay QR (OpenWA Baileys).
         if (! in_array($status, ['created', 'disconnected', 'failed'], true)) {
             return ['attempted' => false, 'remote' => null, 'error' => null];
         }
 
-        try {
-            $this->startSession($sessionId);
-            $remote = $this->waitForSessionProgress($sessionId, $status);
+        $gate = app(OpenWaSessionStartGate::class);
 
-            Log::info('OpenWA reconnect attempted', [
-                'session_id' => $sessionId,
-                'from_status' => $status,
-                'to_status' => $remote['status'] ?? null,
-            ]);
+        $ran = $gate->run(function () use ($sessionId, $status): array {
+            try {
+                $this->startSession($sessionId);
+                $remote = $this->waitForSessionProgress($sessionId, $status);
 
-            return ['attempted' => true, 'remote' => $remote, 'error' => null];
-        } catch (\Throwable $e) {
-            if ($this->isAlreadyRunningError($e)) {
-                $remote = $this->tryGetSession($sessionId);
-
-                Log::info('OpenWA start skipped: engine already running', [
+                Log::info('OpenWA reconnect attempted', [
                     'session_id' => $sessionId,
                     'from_status' => $status,
                     'to_status' => $remote['status'] ?? null,
+                ]);
+
+                return ['attempted' => true, 'remote' => $remote, 'error' => null];
+            } catch (\Throwable $e) {
+                if ($this->isAlreadyRunningError($e)) {
+                    $remote = $this->tryGetSession($sessionId);
+
+                    Log::info('OpenWA start skipped: engine already running', [
+                        'session_id' => $sessionId,
+                        'from_status' => $status,
+                        'to_status' => $remote['status'] ?? null,
+                        'error' => $e->getMessage(),
+                    ]);
+
+                    return ['attempted' => false, 'remote' => $remote, 'error' => null];
+                }
+
+                Log::warning('OpenWA reconnect failed', [
+                    'session_id' => $sessionId,
+                    'from_status' => $status,
                     'error' => $e->getMessage(),
                 ]);
 
-                return ['attempted' => false, 'remote' => $remote, 'error' => null];
+                return ['attempted' => true, 'remote' => null, 'error' => $e->getMessage()];
             }
+        }, $waitForStartSlot);
 
-            Log::warning('OpenWA reconnect failed', [
-                'session_id' => $sessionId,
-                'from_status' => $status,
-                'error' => $e->getMessage(),
-            ]);
-
-            return ['attempted' => true, 'remote' => null, 'error' => $e->getMessage()];
+        if (! is_array($ran)) {
+            return [
+                'attempted' => false,
+                'remote' => $this->tryGetSession($sessionId),
+                'error' => $waitForStartSlot
+                    ? 'Otro WhatsApp está arrancando; espera 1–2 minutos e intenta de nuevo.'
+                    : 'start_slot_busy',
+            ];
         }
+
+        return $ran;
     }
 
     /**
