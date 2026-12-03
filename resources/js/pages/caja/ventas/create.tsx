@@ -1059,8 +1059,7 @@ export default function Create({
         cart.length > 0 &&
         !cartSinStock &&
         (form.data.sin_propietario && form.data.tipo_comprobante_sunat === 0
-            ? form.data.cliente_nombre.trim() !== '' &&
-              (form.data.cliente_documento.length === 8 || form.data.cliente_documento.length === 11)
+            ? form.data.cliente_nombre.trim() !== ''
             : Boolean(form.data.propietario_id)) &&
         form.data.pagos.length > 0 &&
         (totales.total <= 0.009 || pagosCuadran) &&
@@ -1310,35 +1309,6 @@ export default function Create({
                                     {form.data.sin_propietario && form.data.tipo_comprobante_sunat === 0 ? (
                                         <div className="grid gap-2 sm:grid-cols-2">
                                             <div className="space-y-1">
-                                                <Label htmlFor="cliente_documento" className="text-xs text-muted-foreground">
-                                                    {t('caja:ventas.create.cliente_documento')}
-                                                    <span className="text-destructive" aria-hidden>
-                                                        {' '}
-                                                        *
-                                                    </span>
-                                                </Label>
-                                                <Input
-                                                    id="cliente_documento"
-                                                    required
-                                                    aria-required="true"
-                                                    inputMode="numeric"
-                                                    autoComplete="off"
-                                                    maxLength={11}
-                                                    value={form.data.cliente_documento}
-                                                    placeholder={t('caja:ventas.create.cliente_documento_ph')}
-                                                    disabled={!puede_vender || consultandoDocumento}
-                                                    onChange={(e) => {
-                                                        const digitos = e.target.value.replace(/\D/g, '').slice(0, 11);
-                                                        form.setData('cliente_documento', digitos);
-                                                        if (digitos.length === 8 || digitos.length === 11) {
-                                                            void consultarDocumentoVenta(digitos);
-                                                        } else {
-                                                            ultimaConsultaDoc.current = '';
-                                                        }
-                                                    }}
-                                                />
-                                            </div>
-                                            <div className="space-y-1">
                                                 <Label htmlFor="cliente_nombre" className="text-xs text-muted-foreground">
                                                     {t('caja:ventas.create.cliente_nombre')}
                                                     <span className="text-destructive" aria-hidden>
@@ -1355,6 +1325,33 @@ export default function Create({
                                                     disabled={!puede_vender}
                                                     maxLength={200}
                                                     onChange={(e) => form.setData('cliente_nombre', e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="cliente_documento" className="text-xs text-muted-foreground">
+                                                    {t('caja:ventas.create.cliente_documento')}
+                                                    <span className="text-muted-foreground/80">
+                                                        {' '}
+                                                        ({t('caja:ventas.create.cliente_documento_opcional')})
+                                                    </span>
+                                                </Label>
+                                                <Input
+                                                    id="cliente_documento"
+                                                    inputMode="numeric"
+                                                    autoComplete="off"
+                                                    maxLength={11}
+                                                    value={form.data.cliente_documento}
+                                                    placeholder={t('caja:ventas.create.cliente_documento_ph')}
+                                                    disabled={!puede_vender || consultandoDocumento}
+                                                    onChange={(e) => {
+                                                        const digitos = e.target.value.replace(/\D/g, '').slice(0, 11);
+                                                        form.setData('cliente_documento', digitos);
+                                                        if (digitos.length === 8 || digitos.length === 11) {
+                                                            void consultarDocumentoVenta(digitos);
+                                                        } else {
+                                                            ultimaConsultaDoc.current = '';
+                                                        }
+                                                    }}
                                                 />
                                             </div>
                                             {form.errors.cliente_documento ? (
