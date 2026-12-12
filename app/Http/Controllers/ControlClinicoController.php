@@ -46,6 +46,8 @@ final class ControlClinicoController extends Controller
             'updated_by_id' => $user->id,
         ]);
 
+        \App\Support\Clinica\PacientePesoDesdeAtencion::sync($paciente);
+
         return redirect()
             ->route('clinica.pacientes.show', $paciente)
             ->with('success', 'Control registrado.');
@@ -82,6 +84,8 @@ final class ControlClinicoController extends Controller
             'updated_by_id' => $user->id,
         ]);
         $control->save();
+
+        \App\Support\Clinica\PacientePesoDesdeAtencion::sync($paciente);
 
         return redirect()
             ->route('clinica.pacientes.show', $paciente)

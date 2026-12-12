@@ -466,6 +466,11 @@ class ConsultaHistoriaController extends Controller
             $this->syncConsultaTerapiaLineas($consultaCreada, $validated['terapia_lineas'] ?? []);
             $this->guardarResultadosNuevos($consultaCreada, $request, is_string($uid) ? $uid : null);
 
+            $paciente = Paciente::query()->find($validated['paciente_id']);
+            if ($paciente instanceof Paciente) {
+                \App\Support\Clinica\PacientePesoDesdeAtencion::sync($paciente);
+            }
+
             if (is_string($citaId) && $citaId !== '') {
                 Cita::query()
                     ->whereKey($citaId)
@@ -542,6 +547,12 @@ class ConsultaHistoriaController extends Controller
             $this->syncConsultaTerapiaLineas($consulta, $validated['terapia_lineas'] ?? []);
             $this->quitarResultados($consulta, $quitar);
             $this->guardarResultadosNuevos($consulta, $request, is_string($uid) ? $uid : null);
+
+            $pacienteId = $consulta->historiaClinica()->value('paciente_id');
+            $paciente = is_string($pacienteId) ? Paciente::query()->find($pacienteId) : null;
+            if ($paciente instanceof Paciente) {
+                \App\Support\Clinica\PacientePesoDesdeAtencion::sync($paciente);
+            }
         });
 
         return redirect()

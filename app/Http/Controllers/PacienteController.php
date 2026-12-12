@@ -227,6 +227,8 @@ class PacienteController extends Controller
     {
         abort_unless($request->user()?->can('pacientes.view') ?? false, 403);
 
+        \App\Support\Clinica\PacientePesoDesdeAtencion::sync($paciente);
+
         $paciente->load(['propietario:id,nombres,apellidos,razon_social,telefono,tipo_documento,numero_documento,email']);
         \App\Support\Clinica\HistoriaClinicaCodigo::ensure($paciente);
         $paciente->load(['historiaClinica:id,paciente_id,codigo,numero']);
