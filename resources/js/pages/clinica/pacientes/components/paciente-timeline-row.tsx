@@ -650,6 +650,11 @@ export function PacienteTimelineRow({
 
     const horaFmt = formatTimeOnlyInAppTimezone(item.ocurrido_at, tz);
     const fechaCompletaTitle = formatAtendidoInAppTimezone(item.ocurrido_at, localeCode, tz);
+    const aperturaFmt =
+        item.kind === 'consulta' && item.abierta_at
+            ? formatTimeOnlyInAppTimezone(item.abierta_at, tz)
+            : null;
+    const aperturaDistinta = aperturaFmt !== null && aperturaFmt !== horaFmt;
 
     const dateHeaderLabel = showDateHeader
         ? (() => {
@@ -967,14 +972,29 @@ export function PacienteTimelineRow({
                             </h3>
 
                             <div className="flex flex-wrap items-center gap-2">
-                                <time
-                                    dateTime={item.ocurrido_at}
-                                    title={fechaCompletaTitle}
-                                    className="inline-flex items-center gap-1 rounded-md bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-[0.72rem] font-bold tabular-nums text-foreground/90 dark:bg-foreground/10"
-                                >
-                                    <Clock className="size-3 opacity-70" strokeWidth={2.5} />
-                                    {horaFmt}
-                                </time>
+                                {item.kind === 'consulta' && aperturaFmt ? (
+                                    <time
+                                        dateTime={item.abierta_at ?? item.ocurrido_at}
+                                        title={t('historial.hora_apertura')}
+                                        className="inline-flex items-center gap-1 rounded-md bg-foreground/[0.06] px-1.5 py-0.5 text-[0.72rem] font-semibold tabular-nums text-foreground/90 dark:bg-foreground/10"
+                                    >
+                                        <Clock className="size-3 opacity-70" strokeWidth={2.5} />
+                                        <span className="font-sans text-[0.65rem] font-medium uppercase tracking-wide text-muted-foreground">
+                                            {t('historial.hora_apertura')}
+                                        </span>
+                                        <span className="font-mono font-bold">{aperturaFmt}</span>
+                                    </time>
+                                ) : null}
+                                {!(item.kind === 'consulta' && aperturaFmt && !aperturaDistinta) ? (
+                                    <time
+                                        dateTime={item.ocurrido_at}
+                                        title={fechaCompletaTitle}
+                                        className="inline-flex items-center gap-1 rounded-md bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-[0.72rem] font-bold tabular-nums text-foreground/90 dark:bg-foreground/10"
+                                    >
+                                        <Clock className="size-3 opacity-70" strokeWidth={2.5} />
+                                        {horaFmt}
+                                    </time>
+                                ) : null}
                                 {'veterinario' in item && item.veterinario ? (
                                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                                         <Stethoscope className="size-3 text-primary/70" />

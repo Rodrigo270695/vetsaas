@@ -1298,6 +1298,7 @@ class PacienteController extends Controller
                         'kind' => 'consulta',
                         'id' => $c->id,
                         'ocurrido_at' => $at->toIso8601String(),
+                        'abierta_at' => $c->created_at?->toIso8601String(),
                         'titulo' => Str::limit(trim((string) ($c->motivo ?? '')), 120) ?: '—',
                         'cerrada' => $c->cerrada_at !== null,
                         'veterinario' => trim((string) ($c->medico_tratante ?? '')) !== ''

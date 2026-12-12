@@ -261,6 +261,7 @@ export type TimelineItem =
           kind: 'consulta';
           id: string;
           ocurrido_at: string;
+          abierta_at?: string | null;
           titulo: string;
           cerrada: boolean;
           veterinario: string | null | undefined;

@@ -297,6 +297,7 @@
         "sin_motivo": "No reason recorded",
         "fecha_hoy": "Today",
         "fecha_ayer": "Yesterday",
+        "hora_apertura": "Opened",
         "cat_vacuna": "Vaccine",
         "cat_desparasitacion": "Antiparasitic",
         "cat_antipulga": "Flea treatment",
