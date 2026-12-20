@@ -1867,6 +1867,29 @@ class PacienteController extends Controller
                 );
                 $evento['resumen'] = HistorialTimelineResumen::laboratorio($p);
                 $evento['veterinario'] = $p->veterinario?->name;
+                $archivos = [];
+                foreach ($p->lineas as $linea) {
+                    if ($linea->resultado_archivo_url === null) {
+                        continue;
+                    }
+                    $archivos[] = [
+                        'id' => $linea->id,
+                        'nombre_examen' => $linea->nombre_examen,
+                        'resultado' => $linea->resultado !== null && trim((string) $linea->resultado) !== ''
+                            ? trim((string) $linea->resultado)
+                            : null,
+                        'resultado_at' => $linea->resultado_at?->timezone($tz)->toDateString(),
+                        'resultado_archivo_url' => $linea->resultado_archivo_url,
+                        'resultado_archivo_original_name' => $linea->resultado_archivo_original_name,
+                        'archivo_kind' => $this->resultadoArchivoKind(
+                            $linea->resultado_archivo_original_name,
+                            $linea->resultado_archivo_path,
+                        ),
+                    ];
+                }
+                if ($archivos !== []) {
+                    $evento['archivos'] = $archivos;
+                }
                 $timeline[] = $evento;
             }
         }
