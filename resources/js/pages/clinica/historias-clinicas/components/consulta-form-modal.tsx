@@ -172,6 +172,60 @@ const emptyForm: FormData = {
     resultados_quitar: [],
 };
 
+function autosaveFingerprint(raw: FormData): string {
+    return JSON.stringify({
+        paciente_id: raw.paciente_id,
+        cita_id: raw.cita_id,
+        atendido_at: raw.atendido_at,
+        motivo: raw.motivo.trim(),
+        anotaciones: raw.anotaciones.trim(),
+        subjetivo: raw.subjetivo.trim(),
+        objetivo: raw.objetivo.trim(),
+        analisis: raw.analisis.trim(),
+        medico_tratante: raw.medico_tratante.trim(),
+        peso_kg: raw.peso_kg.trim(),
+        temperatura_c: raw.temperatura_c.trim(),
+        fc_lpm: raw.fc_lpm.trim(),
+        fr_rpm: raw.fr_rpm.trim(),
+        examenes: raw.examenes
+            .filter((e) => e.nombre.trim() !== '')
+            .map((e) => [e.servicio_clinico_id, e.nombre.trim()]),
+        terapia_lineas: raw.terapia_lineas
+            .filter((l) => l.farmaco_nombre.trim() !== '')
+            .map((l) => [l.farmaco_id, l.farmaco_nombre.trim(), l.dosis_volumen.trim()]),
+    });
+}
+
+function vitalesListos(raw: FormData): boolean {
+    const temp = raw.temperatura_c.trim();
+    if (temp !== '') {
+        const n = Number.parseFloat(temp);
+        if (Number.isNaN(n) || n < 30 || n > 45) {
+            return false;
+        }
+    }
+    const fc = raw.fc_lpm.trim();
+    if (fc !== '') {
+        const n = Number.parseInt(fc, 10);
+        if (Number.isNaN(n) || n < 20 || n > 400) {
+            return false;
+        }
+    }
+    const fr = raw.fr_rpm.trim();
+    if (fr !== '') {
+        const n = Number.parseInt(fr, 10);
+        if (Number.isNaN(n) || n < 5 || n > 120) {
+            return false;
+        }
+    }
+    const peso = raw.peso_kg.trim();
+    if (peso !== '' && Number.isNaN(Number.parseFloat(peso))) {
+        return false;
+    }
+
+    return true;
+}
+
 function numOrNull(s: string): number | null {
     const t = s.trim();
     if (t === '') {
@@ -209,6 +263,13 @@ export function ConsultaFormModal({
     const [cierreProcessing, setCierreProcessing] = useState(false);
     const [hcPanelOpen, setHcPanelOpen] = useState(false);
     const [resultadoAviso, setResultadoAviso] = useState('');
+    const [autosave, setAutosave] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    const autosaveReady = useRef(false);
+    const autosaveBaseline = useRef('');
+    const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const createdIdRef = useRef<string | null>(null);
+    const autosaveInFlight = useRef(false);
+    const persistAutosaveRef = useRef<(raw: FormData, fingerprint: string) => void>(() => {});
     const resultadosInputRef = useRef<HTMLInputElement>(null);
     const isEditRef = useRef(isEdit);
     isEditRef.current = isEdit;
@@ -314,14 +375,17 @@ export function ConsultaFormModal({
             });
         } else {
             const pre = pacienteIdPrefillNueva ?? '';
-            setData({
+            const initial: FormData = {
                 ...emptyForm,
                 paciente_id: pre,
                 cita_id: citaIdPrefillNueva?.trim() ? citaIdPrefillNueva.trim() : '',
                 motivo: motivoPrefillNueva?.trim() ? motivoPrefillNueva.trim() : '',
                 medico_tratante: medicoTratanteDefault,
                 atendido_at: defaultAtendidoLocal(),
-            });
+            };
+            setData(initial);
+            createdIdRef.current = null;
+            autosaveBaseline.current = autosaveFingerprint(initial);
             if (pre && prefillIdRef.current !== pre) {
                 prefillIdRef.current = pre;
             }
@@ -329,6 +393,52 @@ export function ConsultaFormModal({
         setDefaults();
         setOwnerTouched(false);
         setResultadoAviso('');
+        setAutosave('idle');
+        autosaveReady.current = false;
+        if (consulta) {
+            createdIdRef.current = null;
+        }
+        if (consulta) {
+            autosaveBaseline.current = autosaveFingerprint({
+            paciente_id: consulta.historia_clinica.paciente?.id ?? '',
+            cita_id: '',
+            atendido_at: toDatetimeLocalValue(consulta.atendido_at),
+            motivo: consulta.motivo ?? '',
+            anotaciones: consulta.anotaciones ?? '',
+            subjetivo: consulta.subjetivo ?? '',
+            objetivo: consulta.objetivo ?? '',
+            analisis: consulta.analisis ?? '',
+            plan: '',
+            medico_tratante:
+                consulta.medico_tratante?.trim() ||
+                consulta.veterinario?.name ||
+                medicoTratanteDefault ||
+                '',
+            peso_kg:
+                consulta.peso_kg != null && consulta.peso_kg !== ''
+                    ? String(consulta.peso_kg)
+                    : '',
+            temperatura_c:
+                consulta.temperatura_c != null && consulta.temperatura_c !== ''
+                    ? String(consulta.temperatura_c)
+                    : '',
+            fc_lpm: consulta.fc_lpm != null ? String(consulta.fc_lpm) : '',
+            fr_rpm: consulta.fr_rpm != null ? String(consulta.fr_rpm) : '',
+            examenes: (consulta.examenes ?? []).map((e) => ({
+                key: e.id,
+                servicio_clinico_id: e.servicio_clinico_id ?? '',
+                nombre: e.nombre,
+            })),
+            terapia_lineas: (consulta.terapia_lineas ?? []).map((l) => ({
+                key: l.id,
+                farmaco_id: l.farmaco_id ?? '',
+                farmaco_nombre: l.farmaco_nombre,
+                dosis_volumen: l.dosis_volumen ?? '',
+            })),
+            resultados: [],
+            resultados_quitar: [],
+        });
+        }
         clearErrors();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, consulta?.id, pacienteIdPrefillNueva, motivoPrefillNueva, citaIdPrefillNueva, medicoTratanteDefault]);
@@ -348,6 +458,50 @@ export function ConsultaFormModal({
         data.atendido_at.trim().length > 0 &&
         !processing &&
         (isEdit || data.paciente_id.length > 0);
+
+    useEffect(() => {
+        if (!open || isCerrada) {
+            return;
+        }
+        if (!autosaveReady.current) {
+            if (
+                autosaveBaseline.current !== '' &&
+                autosaveFingerprint(data) === autosaveBaseline.current
+            ) {
+                autosaveReady.current = true;
+            }
+            return;
+        }
+        if (data.atendido_at.trim() === '' || !vitalesListos(data)) {
+            return;
+        }
+        if (data.resultados.length > 0 || data.resultados_quitar.length > 0) {
+            return;
+        }
+        const consultaId = consulta?.id ?? createdIdRef.current;
+        if (!consultaId && data.paciente_id.trim() === '') {
+            return;
+        }
+
+        const fingerprint = autosaveFingerprint(data);
+        if (fingerprint === autosaveBaseline.current) {
+            return;
+        }
+
+        if (autosaveTimer.current) {
+            clearTimeout(autosaveTimer.current);
+        }
+
+        autosaveTimer.current = setTimeout(() => {
+            persistAutosaveRef.current(data, fingerprint);
+        }, 1200);
+
+        return () => {
+            if (autosaveTimer.current) {
+                clearTimeout(autosaveTimer.current);
+            }
+        };
+    }, [open, isCerrada, consulta, data]);
 
     const buildCreatePayload = (raw: FormData): Record<string, unknown> => {
         const next: Record<string, unknown> = {
@@ -391,6 +545,110 @@ export function ConsultaFormModal({
         return next;
     };
 
+    const dataRef = useRef(data);
+    dataRef.current = data;
+    const openRef = useRef(open);
+    openRef.current = open;
+
+    persistAutosaveRef.current = (raw, fingerprint) => {
+        if (autosaveInFlight.current || !openRef.current || isCerrada) {
+            return;
+        }
+        if (raw.atendido_at.trim() === '' || !vitalesListos(raw)) {
+            return;
+        }
+        if (raw.resultados.length > 0 || raw.resultados_quitar.length > 0) {
+            return;
+        }
+        if (fingerprint === autosaveBaseline.current) {
+            return;
+        }
+
+        const consultaId = consulta?.id ?? createdIdRef.current;
+        if (!consultaId && raw.paciente_id.trim() === '') {
+            return;
+        }
+
+        const payload = buildCreatePayload(raw);
+        autosaveInFlight.current = true;
+        setAutosave('saving');
+
+        const finish = (ok: boolean) => {
+            autosaveInFlight.current = false;
+            if (!ok) {
+                if (openRef.current) {
+                    setAutosave('error');
+                }
+                return;
+            }
+
+            autosaveBaseline.current = fingerprint;
+            if (openRef.current) {
+                setAutosave('saved');
+            }
+
+            const latest = dataRef.current;
+            const latestFp = autosaveFingerprint(latest);
+            if (
+                openRef.current &&
+                latestFp !== autosaveBaseline.current &&
+                latest.resultados.length === 0 &&
+                latest.resultados_quitar.length === 0
+            ) {
+                persistAutosaveRef.current(latest, latestFp);
+            }
+        };
+
+        if (consultaId) {
+            delete payload.paciente_id;
+            delete payload.cita_id;
+            payload.resultados_quitar = [];
+            router.put(clinica.historiasClinicas.consultas.update.url(consultaId), payload, {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => finish(true),
+                onError: () => finish(false),
+            });
+
+            return;
+        }
+
+        payload.autosave = true;
+        router.post(clinica.historiasClinicas.consultas.store.url(), payload, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: (page) => {
+                const flash = page.props.flash as { consulta_id?: string | null } | null;
+                if (typeof flash?.consulta_id !== 'string' || flash.consulta_id === '') {
+                    finish(false);
+                    return;
+                }
+                createdIdRef.current = flash.consulta_id;
+                finish(true);
+            },
+            onError: () => finish(false),
+        });
+    };
+
+    const flushAutosave = () => {
+        if (isCerrada || !autosaveReady.current) {
+            return;
+        }
+        const raw = dataRef.current;
+        if (autosaveTimer.current) {
+            clearTimeout(autosaveTimer.current);
+            autosaveTimer.current = null;
+        }
+        persistAutosaveRef.current(raw, autosaveFingerprint(raw));
+    };
+
+    const closeModal = (next: boolean) => {
+        if (!next) {
+            flushAutosave();
+        }
+        onOpenChange(next);
+    };
+
     const onSubmit = (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (isCerrada) {
@@ -399,7 +657,7 @@ export function ConsultaFormModal({
         const onSuccess = () => {
             reset();
             clearErrors();
-            onOpenChange(false);
+            closeModal(false);
         };
 
         const conArchivos = data.resultados.length > 0;
@@ -409,8 +667,15 @@ export function ConsultaFormModal({
             onSuccess,
         };
 
-        if (isEdit && consulta) {
-            put(clinica.historiasClinicas.consultas.update.url(consulta.id), submitOptions);
+        if (autosaveTimer.current) {
+            clearTimeout(autosaveTimer.current);
+            autosaveTimer.current = null;
+        }
+        autosaveBaseline.current = autosaveFingerprint(data);
+
+        const existingId = consulta?.id ?? createdIdRef.current;
+        if (existingId) {
+            put(clinica.historiasClinicas.consultas.update.url(existingId), submitOptions);
 
             return;
         }
@@ -575,7 +840,7 @@ export function ConsultaFormModal({
             {
                 preserveScroll: true,
                 onFinish: () => setCierreProcessing(false),
-                onSuccess: () => onOpenChange(false),
+                onSuccess: () => closeModal(false),
             },
         );
     };
@@ -591,7 +856,7 @@ export function ConsultaFormModal({
             {
                 preserveScroll: true,
                 onFinish: () => setCierreProcessing(false),
-                onSuccess: () => onOpenChange(false),
+                onSuccess: () => closeModal(false),
             },
         );
     };
@@ -600,7 +865,7 @@ export function ConsultaFormModal({
         <>
         <FormModal
             open={open}
-            onOpenChange={onOpenChange}
+            onOpenChange={closeModal}
             title={isEdit ? t('form.title_edit') : t('form.title_create')}
             description={t('description')}
             size="lg"
@@ -634,13 +899,13 @@ export function ConsultaFormModal({
                     <Button
                         type="button"
                         variant="outline"
-                        onClick={() => onOpenChange(false)}
+                        onClick={() => closeModal(false)}
                         disabled={processing}
                         className="cursor-pointer"
                     >
                         {t('common:actions.cancel')}
                     </Button>
-                    <Button type="submit" disabled={!canSubmit} className="cursor-pointer gap-2">
+                    <Button type="submit" disabled={!canSubmit || autosave === 'saving'} className="cursor-pointer gap-2">
                         {processing && <Loader2 className="size-4 animate-spin" aria-hidden />}
                         {isEdit ? t('form.submit_edit') : t('form.submit_create')}
                     </Button>
@@ -648,15 +913,30 @@ export function ConsultaFormModal({
             }
         >
             <div className="flex flex-col gap-5">
-                {isEdit && !isCerrada ? (
+                {!isCerrada ? (
                     <div className="flex items-start gap-2 rounded-md border border-amber-200/60 bg-amber-50/50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800/30 dark:bg-amber-950/20 dark:text-amber-100">
                         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                         <div className="min-w-0">
-                            <ConsultaEstadoBadge
-                                cerradaAt={null}
-                                atendidoAt={consulta?.atendido_at}
-                            />
-                            <p className="mt-1.5">{t('form.abierta_banner')}</p>
+                            {isEdit ? (
+                                <>
+                                    <ConsultaEstadoBadge
+                                        cerradaAt={null}
+                                        atendidoAt={consulta?.atendido_at}
+                                    />
+                                    <p className="mt-1.5">{t('form.abierta_banner')}</p>
+                                </>
+                            ) : null}
+                            <p className={isEdit ? 'mt-1 text-xs' : 'text-xs'}>
+                                {autosave === 'saving'
+                                    ? t('form.autosave_saving')
+                                    : autosave === 'saved'
+                                      ? t('form.autosave_saved')
+                                      : autosave === 'error'
+                                        ? t('form.autosave_error')
+                                        : data.paciente_id.trim() === '' && !isEdit
+                                          ? t('form.autosave_need_paciente')
+                                          : t('form.autosave_hint')}
+                            </p>
                         </div>
                     </div>
                 ) : null}

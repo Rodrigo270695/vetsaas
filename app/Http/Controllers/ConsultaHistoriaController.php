@@ -489,6 +489,10 @@ class ConsultaHistoriaController extends Controller
             }
         });
 
+        if ($request->boolean('autosave')) {
+            return back()->with('consulta_id', $consultaCreada?->getKey());
+        }
+
         if (str_contains(url()->previous(), '/clinica/pacientes/')) {
             return back()->with('success', __('historias-clinicas.flash.created'));
         }

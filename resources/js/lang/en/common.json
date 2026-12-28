@@ -34,7 +34,8 @@
         "57": "57 mm",
         "58": "58 mm",
         "80": "80 mm",
-        "hint": "Printing saves this width as the clinic default. The next sale opens on that roll."
+        "hint": "Printing saves this width as the clinic default. The next sale opens on that roll.",
+        "fixed": "Roll {{ancho}}, from Settings → General. Change it there for a different size; later sales use that width."
     },
     "feedback": {
         "no_results": "No results",

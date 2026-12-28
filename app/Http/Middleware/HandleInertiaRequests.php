@@ -438,6 +438,7 @@ class HandleInertiaRequests extends Middleware
                     'copy_label' => $session->get('copy_label'),
                     'defuncion_editar' => $session->get('defuncion_editar'),
                     'triaje_editar' => $session->get('triaje_editar'),
+                    'consulta_id' => $session->get('consulta_id'),
                 ];
 
                 $hasMessage = collect($payload)

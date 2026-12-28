@@ -10,13 +10,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
 import {
     buildTicketPreviewUrl,
     normalizeTicketAncho,
-    persistPrintedTicketAncho,
     resolveTicketAncho,
-    TICKET_ANCHO_OPTIONS,
 } from '@/lib/ticket-ancho';
 import type { TicketAnchoMm } from '@/lib/ticket-ancho';
 
@@ -36,9 +33,8 @@ export type TicketPrintDialogProps = {
 };
 
 /**
- * Modal de vista previa e impresión de ticket térmico.
- * Rollos: 56, 57, 58 y 80 mm. Al imprimir, ese ancho queda como
- * predeterminado de la clínica para la siguiente venta.
+ * Vista previa e impresión del ticket térmico.
+ * El ancho es el de Configuración → General; no se vuelve a elegir en cada venta.
  */
 export function TicketPrintDialog({
     open,
@@ -54,16 +50,11 @@ export function TicketPrintDialog({
 }: TicketPrintDialogProps) {
     const { t } = useTranslation(['common']);
     const iframeRef = useRef<HTMLIFrameElement>(null);
-    const [ancho, setAncho] = useState<TicketAnchoMm>(() =>
-        resolveTicketAncho(normalizeTicketAncho(configAncho)),
-    );
+    const ancho = resolveTicketAncho(normalizeTicketAncho(configAncho));
     const [iframeBust, setIframeBust] = useState(0);
 
     useEffect(() => {
         if (open) {
-            // Reinicia la selección cada vez que el modal usa la configuración del tenant.
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            setAncho(resolveTicketAncho(normalizeTicketAncho(configAncho)));
             setIframeBust((value) => value + 1);
         }
     }, [open, configAncho]);
@@ -79,11 +70,6 @@ export function TicketPrintDialog({
         [ticketBaseUrl, ancho, iframeBust, autoPrint],
     );
 
-    const handleAnchoChange = (next: TicketAnchoMm) => {
-        setAncho(next);
-        setIframeBust((value) => value + 1);
-    };
-
     const imprimir = () => {
         const win = iframeRef.current?.contentWindow;
 
@@ -91,15 +77,6 @@ export function TicketPrintDialog({
             win.focus();
             win.print();
         }
-
-        const chosen = ancho;
-        const current = resolveTicketAncho(normalizeTicketAncho(configAncho));
-
-        if (chosen === current) {
-            return;
-        }
-
-        void persistPrintedTicketAncho(chosen);
     };
 
     const handleOpenChange = (next: boolean) => {
@@ -118,34 +95,11 @@ export function TicketPrintDialog({
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
 
-                <div className="flex shrink-0 flex-col gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-                    <Label className="text-xs font-medium text-foreground">
-                        {t('common:ticket_ancho.label')}
-                    </Label>
-                    <div
-                        className="flex flex-wrap gap-2"
-                        role="radiogroup"
-                        aria-label={t('common:ticket_ancho.label')}
-                    >
-                        {TICKET_ANCHO_OPTIONS.map((value) => (
-                            <Button
-                                key={value}
-                                type="button"
-                                size="sm"
-                                variant={ancho === value ? 'default' : 'outline'}
-                                className="h-8 cursor-pointer px-3 text-xs"
-                                role="radio"
-                                aria-checked={ancho === value}
-                                onClick={() => handleAnchoChange(value)}
-                            >
-                                {t(`common:ticket_ancho.${value}`)}
-                            </Button>
-                        ))}
-                    </div>
-                    <p className="text-[0.7rem] leading-snug text-muted-foreground">
-                        {t('common:ticket_ancho.hint')}
-                    </p>
-                </div>
+                <p className="shrink-0 text-[0.7rem] leading-snug text-muted-foreground">
+                    {t('common:ticket_ancho.fixed', {
+                        ancho: t(`common:ticket_ancho.${ancho}`),
+                    })}
+                </p>
 
                 {open ? (
                     <iframe

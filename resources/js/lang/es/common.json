@@ -34,7 +34,8 @@
         "57": "57 mm",
         "58": "58 mm",
         "80": "80 mm",
-        "hint": "Al imprimir, este ancho queda como predeterminado de la clínica. La siguiente venta abre en ese rollo."
+        "hint": "Al imprimir, este ancho queda como predeterminado de la clínica. La siguiente venta abre en ese rollo.",
+        "fixed": "Rollo {{ancho}}, el de Configuración → General. Para otro tamaño, cámbialo ahí; las siguientes ventas salen en ese ancho."
     },
     "feedback": {
         "no_results": "Sin resultados",

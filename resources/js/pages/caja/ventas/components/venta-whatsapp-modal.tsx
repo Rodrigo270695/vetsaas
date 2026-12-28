@@ -13,11 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    normalizeTicketAncho,
-    resolveTicketAncho,
-    TICKET_ANCHO_OPTIONS,
-} from '@/lib/ticket-ancho';
+import { normalizeTicketAncho, resolveTicketAncho } from '@/lib/ticket-ancho';
 import type { TicketAnchoMm } from '@/lib/ticket-ancho';
 import type { VentaRow } from '../types';
 
@@ -31,7 +27,7 @@ export type VentaWhatsAppModalProps = {
 export function VentaWhatsAppModal({ open, onOpenChange, venta, configAncho }: VentaWhatsAppModalProps) {
     const { t } = useTranslation(['caja', 'common']);
     const [telefono, setTelefono] = useState('');
-    const [ancho, setAncho] = useState<TicketAnchoMm>(() => resolveTicketAncho(normalizeTicketAncho(configAncho)));
+    const ancho = resolveTicketAncho(normalizeTicketAncho(configAncho));
     const [processing, setProcessing] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -45,15 +41,10 @@ export function VentaWhatsAppModal({ open, onOpenChange, venta, configAncho }: V
         }
 
         setTelefono(venta.cliente_telefono?.trim() ?? '');
-        setAncho(resolveTicketAncho(normalizeTicketAncho(configAncho)));
         setError(null);
         setProcessing(false);
-    }, [open, venta, configAncho]);
+    }, [open, venta]);
     /* eslint-enable react-hooks/set-state-in-effect */
-
-    const handleAnchoChange = (next: TicketAnchoMm) => {
-        setAncho(next);
-    };
 
     const submit = () => {
         if (!venta) {
@@ -125,37 +116,13 @@ export function VentaWhatsAppModal({ open, onOpenChange, venta, configAncho }: V
                         <p className="text-xs text-muted-foreground">{t('caja:ventas.whatsapp.phone_hint')}</p>
                     </div>
 
-                    <div className="grid gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-                        <Label className="text-xs font-medium text-foreground">
-                            {t('common:ticket_ancho.label')}
-                        </Label>
-                        <div
-                            className="flex flex-wrap gap-2"
-                            role="radiogroup"
-                            aria-label={t('common:ticket_ancho.label')}
-                        >
-                            {TICKET_ANCHO_OPTIONS.map((value) => (
-                                <Button
-                                    key={value}
-                                    type="button"
-                                    size="sm"
-                                    variant={ancho === value ? 'default' : 'outline'}
-                                    className="h-8 cursor-pointer px-3 text-xs"
-                                    role="radio"
-                                    aria-checked={ancho === value}
-                                    disabled={processing}
-                                    onClick={() => handleAnchoChange(value)}
-                                >
-                                    {t(`common:ticket_ancho.${value}`)}
-                                </Button>
-                            ))}
-                        </div>
-                        <p className="text-[0.7rem] leading-snug text-muted-foreground">
-                            {esCpeEmitido
-                                ? t('caja:ventas.whatsapp.ancho_cpe_hint')
-                                : t('caja:ventas.whatsapp.ancho_hint')}
-                        </p>
-                    </div>
+                    <p className="text-[0.7rem] leading-snug text-muted-foreground">
+                        {esCpeEmitido
+                            ? t('caja:ventas.whatsapp.ancho_cpe_hint')
+                            : t('common:ticket_ancho.fixed', {
+                                  ancho: t(`common:ticket_ancho.${ancho}`),
+                              })}
+                    </p>
 
                     {error ? <p className="text-sm text-destructive">{error}</p> : null}
                 </div>
